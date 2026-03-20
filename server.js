@@ -136,6 +136,56 @@ app.post('/api/subscribe', async (req, res) => {
   }
 });
 
+// Product delivery helper
+const nodemailer = require('nodemailer');
+const transporter = nodemailer.createTransport({
+  host: 'smtp.gmail.com',
+  port: 587,
+  secure: false,
+  auth: {
+    user: process.env.EMAIL_USER || 'jimbo.hrvy@gmail.com',
+    pass: process.env.EMAIL_PASS || 'vyah mjcm flup orcc'
+  }
+});
+
+async function deliverProduct(email, productId) {
+  console.log(`📦 Delivering product ${productId} to ${email}`);
+  
+  // Automation Starter Pack
+  if (productId === 'automation-pack') {
+    await transporter.sendMail({
+      from: '"Jim" <jimbo@hrvy.io>',
+      to: email,
+      subject: 'Your Business Automation Starter Pack',
+      html: `
+        <h2>Thank you for your purchase!</h2>
+        <p>Your <strong>Business Automation Starter Pack</strong> is attached.</p>
+        <p>Inside you'll find 10 step-by-step guides to automate:</p>
+        <ul>
+          <li>Email triage (5 hrs/week saved)</li>
+          <li>Lead scoring (3 hrs/week)</li>
+          <li>CRM updates (4 hrs/week)</li>
+          <li>Support chatbots (6 hrs/week)</li>
+          <li>Social media (4 hrs/week)</li>
+          <li>Payment reminders (2 hrs/week)</li>
+          <li>PDF data entry (6 hrs/week)</li>
+          <li>Meeting scheduling (3 hrs/week)</li>
+          <li>Report generation (3 hrs/week)</li>
+          <li>Customer onboarding (5 hrs/week)</li>
+        </ul>
+        <p><strong>Total: 41+ hours saved per week</strong></p>
+        <p>Questions? Just reply to this email.</p>
+        <p>- Jim<br>Twitter: @Jimbo16501781</p>
+      `,
+      attachments: [{
+        filename: 'automation-starter-pack.pdf',
+        path: './automation-starter-pack.pdf' // Will copy to jmbo directory
+      }]
+    });
+    console.log(`✅ Product delivered to ${email}`);
+  }
+}
+
 // Stripe webhook handler
 app.post('/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   const sig = req.headers['stripe-signature'];
@@ -151,8 +201,23 @@ app.post('/webhook', express.raw({ type: 'application/json' }), async (req, res)
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
-  // Handle subscription events
+  // Handle events
   switch (event.type) {
+    // Product purchases
+    case 'checkout.session.completed':
+      const session = event.data.object;
+      const customerEmail = session.customer_email || session.customer_details?.email;
+      
+      if (customerEmail) {
+        // Determine product from payment link
+        if (session.metadata?.product === 'automation-pack' || 
+            session.amount_total === 4700) { // $47 = automation pack
+          await deliverProduct(customerEmail, 'automation-pack');
+        }
+      }
+      break;
+
+    // Subscription events
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
       const subscription = event.data.object;
